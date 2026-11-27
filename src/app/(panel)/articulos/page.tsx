@@ -14,9 +14,14 @@ export default function ArticlesPage({searchParams}: PageProps<'/articulos'>) {
         title="Artículos"
         description="Todas las fichas de El Códice. Edita, publica o despublica."
         actions={
-          <Link href="/articulos/nuevo" className="btn btn-primary">
-            Nuevo artículo
-          </Link>
+          <>
+            <Link href="/articulos/importar" className="btn">
+              Importar MDX
+            </Link>
+            <Link href="/articulos/nuevo" className="btn btn-primary">
+              Nuevo artículo
+            </Link>
+          </>
         }
       />
       <Suspense fallback={<Skeleton className="h-96" />}>
