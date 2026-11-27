@@ -3,6 +3,7 @@ import {Suspense} from 'react';
 import {Skeleton} from '@/components/page-header';
 import {requireAdmin} from '@/lib/auth';
 import type {Article} from '@/lib/content/types';
+import {contentOf, resolveContentLinks} from '@/lib/data/articles';
 import {linkTargets, loadContentContext} from '@/lib/data/content-context';
 import {ArticleEditor} from './article-editor';
 
@@ -36,6 +37,9 @@ async function Editor({params}: {params: PageProps<'/articulos/[id]'>['params']}
   for (const b of boxes ?? []) for (const r of (b.infobox as Article['infobox'])?.rows ?? []) labelCount.set(r.label, (labelCount.get(r.label) ?? 0) + 1);
   const labelSuggestions = [...labelCount.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l);
 
+  // Problemas de enlaces del borrador al abrir (luego se actualizan en cada guardado).
+  const linkCheck = resolveContentLinks(contentOf(article), ctx, article.id);
+
   const byId = new Map(ctx.articles.map((a) => [a.id, a]));
   const ref = (aid: string) => {
     const a = byId.get(aid);
@@ -56,6 +60,8 @@ async function Editor({params}: {params: PageProps<'/articulos/[id]'>['params']}
       outgoing={(outLinks ?? []).map((l) => ref(l.to_id)).filter((x) => x !== null)}
       incoming={(inLinks ?? []).map((l) => ref(l.from_id)).filter((x) => x !== null)}
       revisions={revisions ?? []}
+      initialBroken={linkCheck.broken}
+      initialUnpublished={linkCheck.unpublished}
       siteUrl={process.env.NEXT_PUBLIC_SITE_URL ?? ''}
     />
   );

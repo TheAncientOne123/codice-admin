@@ -1,7 +1,9 @@
 import {Suspense} from 'react';
 import {PageHeader, Skeleton} from '@/components/page-header';
 import {requireAdmin} from '@/lib/auth';
+import {publishedLinkIssues} from '@/lib/data/articles';
 import {pendingChanges, recentDeploys} from '@/lib/data/changes';
+import {loadContentContext} from '@/lib/data/content-context';
 import {githubConfigured} from '@/lib/github';
 import {DeployPanel} from './deploy-panel';
 
@@ -23,6 +25,19 @@ export default function DeployPage() {
 
 async function Data() {
   const {supabase} = await requireAdmin();
-  const [pending, deploys] = await Promise.all([pendingChanges(supabase), recentDeploys(supabase, 15)]);
-  return <DeployPanel pending={pending} deploys={deploys} configured={githubConfigured()} siteUrl={process.env.NEXT_PUBLIC_SITE_URL ?? ''} />;
+  const [pending, deploys, ctx] = await Promise.all([
+    pendingChanges(supabase),
+    recentDeploys(supabase, 15),
+    loadContentContext(supabase),
+  ]);
+  const linkIssues = await publishedLinkIssues(supabase, ctx);
+  return (
+    <DeployPanel
+      pending={pending}
+      deploys={deploys}
+      configured={githubConfigured()}
+      siteUrl={process.env.NEXT_PUBLIC_SITE_URL ?? ''}
+      linkIssues={linkIssues}
+    />
+  );
 }

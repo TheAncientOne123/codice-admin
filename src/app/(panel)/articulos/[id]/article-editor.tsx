@@ -8,6 +8,7 @@ import {FrontmatterEditor} from '@/components/editor/frontmatter-editor';
 import {InfoboxEditor} from '@/components/editor/infobox-editor';
 import {StatusBadge} from '@/components/status-badge';
 import type {Article, ArticleContent} from '@/lib/content/types';
+import type {UnpublishedLink} from '@/lib/data/articles';
 import type {LinkTarget} from '@/lib/data/content-context';
 import {
   type ActionResult,
@@ -26,6 +27,15 @@ const MdxBodyEditor = dynamic(() => import('@/components/editor/mdx-body-editor'
 });
 
 type Ref = {id: string; title: string; status: string};
+
+/** decodeURI lanza con %-codificación inválida (p. ej. un enlace mal escrito a mano). */
+function safeDecode(u: string) {
+  try {
+    return decodeURI(u);
+  } catch {
+    return u;
+  }
+}
 type Tab = 'contenido' | 'ficha' | 'datos' | 'url';
 
 const TABS: {id: Tab; label: string}[] = [
@@ -46,6 +56,8 @@ export function ArticleEditor(props: {
   outgoing: Ref[];
   incoming: Ref[];
   revisions: {id: number; note: string | null; created_at: string}[];
+  initialBroken: string[];
+  initialUnpublished: UnpublishedLink[];
   siteUrl: string;
 }) {
   const {article: a} = props;
@@ -61,7 +73,8 @@ export function ArticleEditor(props: {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [broken, setBroken] = useState<string[]>([]);
+  const [broken, setBroken] = useState<string[]>(props.initialBroken);
+  const [unpublished, setUnpublished] = useState<UnpublishedLink[]>(props.initialUnpublished);
   const [notice, setNotice] = useState<{ok: boolean; text: string} | null>(null);
   const [pending, start] = useTransition();
   // Último contenido para el autoguardado (se actualiza tras cada render, no durante él).
@@ -83,6 +96,7 @@ export function ArticleEditor(props: {
       setDirty(false);
       setSavedAt(r.savedAt ?? null);
       setBroken(r.broken ?? []);
+      setUnpublished(r.unpublished ?? []);
     } else setNotice({ok: false, text: r.error});
     return r.ok;
   }, [a.id]);
@@ -109,6 +123,7 @@ export function ArticleEditor(props: {
       const r = await fn();
       setNotice(r.ok ? {ok: true, text: r.message ?? 'Hecho.'} : {ok: false, text: r.error});
       if (r.ok && r.broken) setBroken(r.broken);
+      if (r.ok && r.unpublished) setUnpublished(r.unpublished);
       router.refresh();
     });
 
@@ -215,11 +230,30 @@ export function ArticleEditor(props: {
         <aside className="space-y-4 text-sm">
           {broken.length ? (
             <section className="card border-danger/40 p-4">
-              <h3 className="mb-2 font-bold text-danger">Enlaces rotos ({broken.length})</h3>
+              <h3 className="mb-1 font-bold text-danger">Enlaces rotos ({broken.length})</h3>
+              <p className="mb-2 text-xs text-muted">No existe ninguna página con esa ruta. En el sitio se verán como texto normal.</p>
               <ul className="space-y-1 font-mono text-xs">
                 {broken.map((u) => (
                   <li key={u} className="break-all">
-                    {decodeURI(u)}
+                    {safeDecode(u)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {unpublished.length ? (
+            <section className="card border-warn/50 p-4">
+              <h3 className="mb-1 font-bold text-warn">Enlaces a páginas no publicadas ({unpublished.length})</h3>
+              <p className="mb-2 text-xs text-muted">
+                Se verán como texto en el sitio hasta que publiques el destino; entonces el enlace aparece solo.
+              </p>
+              <ul className="space-y-1">
+                {unpublished.map((u) => (
+                  <li key={u.id} className="flex items-baseline justify-between gap-2">
+                    <Link href={`/articulos/${u.id}`} className="truncate hover:text-accent" title={safeDecode(u.href)}>
+                      {u.title}
+                    </Link>
+                    <span className="shrink-0 text-xs text-muted">{u.reason}</span>
                   </li>
                 ))}
               </ul>

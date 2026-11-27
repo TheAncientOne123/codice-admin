@@ -81,10 +81,11 @@ export function renderMdx(c: ArticleContent): string {
 export function extractLinkUrls(c: Pick<ArticleContent, 'body' | 'infobox'>): string[] {
   const urls = new Set<string>();
   const md = /\]\(\s*<?([^)\s>]+)>?\s*\)/g;
-  const jsx = /<Link[^>]*\sto=["']([^"']+)["']/g;
+  // Comillas emparejadas: un href con apóstrofo (/…/Va'li%20y%20Po'en) no debe cortarse.
+  const jsx = /<Link[^>]*\sto=(?:"([^"]+)"|'([^']+)')/g;
   for (const re of [md, jsx]) {
     let m: RegExpExecArray | null;
-    while ((m = re.exec(c.body))) urls.add(m[1]);
+    while ((m = re.exec(c.body))) urls.add(m[1] ?? m[2]);
   }
   for (const row of c.infobox?.rows ?? []) for (const u of inlineLinks(row.value)) urls.add(u);
   return [...urls];

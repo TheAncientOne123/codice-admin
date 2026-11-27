@@ -11,11 +11,14 @@ import {
   resolveContentLinks,
   rewriteContent,
   routeKey,
+  type UnpublishedLink,
 } from '@/lib/data/articles';
 import {logChange} from '@/lib/data/changes';
 import {loadContentContext} from '@/lib/data/content-context';
 
-export type ActionResult = {ok: true; message?: string; broken?: string[]; savedAt?: string} | {ok: false; error: string};
+export type ActionResult =
+  | {ok: true; message?: string; broken?: string[]; unpublished?: UnpublishedLink[]; savedAt?: string}
+  | {ok: false; error: string};
 
 async function getArticle(db: Awaited<ReturnType<typeof requireAdmin>>['supabase'], id: string) {
   const {data, error} = await db.from('articles').select('*').eq('id', id).single();
@@ -49,9 +52,9 @@ export async function saveDraft(id: string, content: ArticleContent): Promise<Ac
   if (error) return {ok: false, error: error.message};
 
   const ctx = await loadContentContext(supabase);
-  const {ids, broken} = resolveContentLinks(content, ctx, id);
+  const {ids, broken, unpublished} = resolveContentLinks(content, ctx, id);
   await replaceLinks(supabase, id, ids, 'draft');
-  return {ok: true, broken, savedAt: new Date().toISOString()};
+  return {ok: true, broken, unpublished, savedAt: new Date().toISOString()};
 }
 
 // ─────────────────────────── Publicar / despublicar ───────────────────────────
@@ -64,7 +67,7 @@ export async function publishArticle(id: string): Promise<ActionResult> {
   const frontmatter = 'updated' in a.frontmatter ? {...a.frontmatter, updated: today()} : a.frontmatter;
   const content = {...contentOf(a), frontmatter};
   const snapshot = buildSnapshot(a, content, ctx);
-  const {ids, broken} = resolveContentLinks(content, ctx, id);
+  const {ids, broken, unpublished} = resolveContentLinks(content, ctx, id);
 
   const {error} = await supabase
     .from('articles')
@@ -75,7 +78,15 @@ export async function publishArticle(id: string): Promise<ActionResult> {
   await replaceLinks(supabase, id, ids, 'published');
   await logChange(supabase, 'articulo', `Publicado: ${a.title}`, id);
   revalidatePath('/articulos');
-  return {ok: true, broken, message: broken.length ? `Publicado con ${broken.length} enlace(s) roto(s).` : 'Publicado.'};
+  const issues = broken.length + unpublished.length;
+  return {
+    ok: true,
+    broken,
+    unpublished,
+    message: issues
+      ? `Publicado. ${issues} enlace(s) apuntan a páginas que no estarán en el sitio: se verán como texto hasta que existan (ver panel lateral).`
+      : 'Publicado.',
+  };
 }
 
 export async function unpublishArticle(id: string): Promise<ActionResult> {
@@ -86,7 +97,15 @@ export async function unpublishArticle(id: string): Promise<ActionResult> {
   await replaceLinks(supabase, id, [], 'published');
   await logChange(supabase, 'articulo', `Despublicado: ${a.title}`, id);
   revalidatePath('/articulos');
-  return {ok: true, message: 'Despublicado. Desaparecerá del sitio en el próximo despliegue.'};
+  // Artículos publicados que enlazan a este: esos enlaces pasarán a ser texto.
+  const {data: incoming} = await supabase.from('article_links').select('from_id').eq('to_id', id).eq('scope', 'published');
+  const n = new Set((incoming ?? []).map((l) => l.from_id)).size;
+  return {
+    ok: true,
+    message:
+      'Despublicado. Desaparecerá del sitio en el próximo despliegue.' +
+      (n ? ` ${n} artículo(s) publicados lo enlazan: esos enlaces se verán como texto.` : ''),
+  };
 }
 
 export async function bulkSetStatus(ids: string[], action: 'publicar' | 'despublicar'): Promise<ActionResult> {

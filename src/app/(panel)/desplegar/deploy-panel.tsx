@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {useEffect, useState, useTransition} from 'react';
+import type {LinkIssue} from '@/lib/data/articles';
 import type {DeployRow} from '@/lib/data/changes';
 import {refreshDeploys, requestDeploy} from './actions';
 
@@ -12,16 +14,81 @@ const STATUS = {
   error: {label: 'Error', cls: 'border-danger/50 text-danger'},
 } as const;
 
+function safeDecode(u: string) {
+  try {
+    return decodeURI(u);
+  } catch {
+    return u;
+  }
+}
+
+/** Revisión previa: enlaces que en el sitio se verán como texto (no rompen el despliegue). */
+function LinkIssuesCard({issues}: {issues: LinkIssue[]}) {
+  const total = issues.reduce((n, i) => n + i.broken.length + i.unpublished.length, 0);
+  return (
+    <section className="card p-5 lg:col-start-1">
+      <h2 className="mb-1 font-bold">
+        Revisión de enlaces{' '}
+        <span className={`font-normal ${total ? 'text-warn' : 'text-muted'}`}>
+          ({total ? `${total} en ${issues.length} artículo(s)` : 'todo bien'})
+        </span>
+      </h2>
+      {total ? (
+        <>
+          <p className="mb-3 text-sm text-muted">
+            Estos enlaces de artículos publicados apuntan a páginas que no estarán en el sitio. No impiden desplegar: se
+            mostrarán como texto normal hasta que corrijas la ruta o publiques el destino.
+          </p>
+          <ul className="divide-y divide-line text-sm">
+            {issues.map((i) => (
+              <li key={i.id} className="py-2">
+                <details>
+                  <summary className="cursor-pointer">
+                    <Link href={`/articulos/${i.id}`} className="font-semibold hover:text-accent">
+                      {i.title}
+                    </Link>{' '}
+                    <span className="text-xs text-muted">({i.broken.length + i.unpublished.length})</span>
+                  </summary>
+                  <ul className="mt-2 space-y-1 pl-4 text-xs">
+                    {i.broken.map((u) => (
+                      <li key={u} className="break-all">
+                        <span className="chip mr-2 border-danger/50 text-danger">no existe</span>
+                        <span className="font-mono">{safeDecode(u)}</span>
+                      </li>
+                    ))}
+                    {i.unpublished.map((u) => (
+                      <li key={u.id}>
+                        <span className="chip mr-2 border-warn/50 text-warn">{u.reason}</span>
+                        <Link href={`/articulos/${u.id}`} className="hover:text-accent">
+                          {u.title}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="text-sm text-muted">Todos los enlaces de lo publicado apuntan a páginas que existen.</p>
+      )}
+    </section>
+  );
+}
+
 export function DeployPanel({
   pending,
   deploys,
   configured,
   siteUrl,
+  linkIssues,
 }: {
   pending: {id: number; kind: string; label: string; created_at: string}[];
   deploys: DeployRow[];
   configured: boolean;
   siteUrl: string;
+  linkIssues: LinkIssue[];
 }) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ok: boolean; text: string} | null>(null);
@@ -114,6 +181,8 @@ export function DeployPanel({
           <p className="text-sm text-muted">Aún no hay despliegues.</p>
         )}
       </section>
+
+      <LinkIssuesCard issues={linkIssues} />
     </div>
   );
 }
