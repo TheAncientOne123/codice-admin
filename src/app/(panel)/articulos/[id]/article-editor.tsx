@@ -8,6 +8,7 @@ import {FrontmatterEditor} from '@/components/editor/frontmatter-editor';
 import {InfoboxEditor} from '@/components/editor/infobox-editor';
 import {StatusBadge} from '@/components/status-badge';
 import type {Article, ArticleContent} from '@/lib/content/types';
+import type {EditorData} from '@/components/editor/editor-data';
 import type {UnpublishedLink} from '@/lib/data/articles';
 import type {LinkTarget} from '@/lib/data/content-context';
 import {
@@ -56,6 +57,7 @@ export function ArticleEditor(props: {
   outgoing: Ref[];
   incoming: Ref[];
   revisions: {id: number; note: string | null; created_at: string}[];
+  editorData: EditorData;
   initialBroken: string[];
   initialUnpublished: UnpublishedLink[];
   siteUrl: string;
@@ -204,7 +206,7 @@ export function ArticleEditor(props: {
 
           {/* El editor de cuerpo se mantiene montado para no perder el historial de deshacer. */}
           <div hidden={tab !== 'contenido'}>
-            <MdxBodyEditor markdown={a.body} onChange={(body) => update({body})} targets={props.targets} />
+            <MdxBodyEditor markdown={a.body} onChange={(body) => update({body})} targets={props.targets} editorData={props.editorData} />
           </div>
           {tab === 'ficha' ? (
             <InfoboxEditor

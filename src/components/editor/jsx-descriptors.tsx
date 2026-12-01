@@ -1,6 +1,17 @@
 'use client';
 
 import {GenericJsxEditor, type JsxComponentDescriptor, type JsxEditorProps} from '@mdxeditor/editor';
+import {
+  BookDocHeaderEditor,
+  BookManuscriptStatsEditor,
+  BookRollEditor,
+  CardsFromFolderEditor,
+  CardTickerEditor,
+  FamilyMemberGridEditor,
+  FeaturedArticleEditor,
+  LibrosHubEditor,
+  RecentArticlesEditor,
+} from './component-editors';
 
 /**
  * Componentes de El Códice que pueden aparecer en el cuerpo de un artículo.
@@ -47,19 +58,19 @@ export const JSX_DESCRIPTORS: JsxComponentDescriptor[] = [
   },
   {name: 'YouTubeEmbed', kind: 'flow', hasChildren: false, Editor: Labeled('Vídeo de YouTube'), props: [s('id'), s('url'), s('title'), n('start'), e('showWatchLink')]},
   {
-    name: 'CardsFromFolder', kind: 'flow', hasChildren: false, Editor: Labeled('Buscador de fichas'),
+    name: 'CardsFromFolder', kind: 'flow', hasChildren: false, Editor: CardsFromFolderEditor,
     props: [s('folder'), s('pluginId'), e('filterDimensions'), e('excludeIds'), s('descriptionFallback'), s('searchPlaceholder')],
   },
-  {name: 'FamilyMemberGrid', kind: 'flow', hasChildren: false, Editor: Labeled('Miembros de la familia'), props: [s('pluginId'), e('members')]},
-  {name: 'FeaturedArticle', kind: 'flow', hasChildren: false, Editor: Labeled('Artículo destacado'), props: [s('docId'), s('pluginId'), s('title'), s('to')]},
-  {name: 'RecentArticles', kind: 'flow', hasChildren: false, Editor: Labeled('Artículos recientes'), props: [s('pluginId'), n('limit')]},
-  {name: 'CardTicker', kind: 'flow', hasChildren: false, Editor: Labeled('Carrusel de tarjetas'), props: [e('cards'), n('speed'), e('pauseOnHover')]},
+  {name: 'FamilyMemberGrid', kind: 'flow', hasChildren: false, Editor: FamilyMemberGridEditor, props: [s('pluginId'), e('members')]},
+  {name: 'FeaturedArticle', kind: 'flow', hasChildren: false, Editor: FeaturedArticleEditor, props: [s('docId'), s('pluginId'), s('title'), s('to')]},
+  {name: 'RecentArticles', kind: 'flow', hasChildren: false, Editor: RecentArticlesEditor, props: [s('pluginId'), n('limit')]},
+  {name: 'CardTicker', kind: 'flow', hasChildren: false, Editor: CardTickerEditor, props: [e('cards'), n('speed'), e('pauseOnHover')]},
   {name: 'BestiaryCard', kind: 'flow', hasChildren: true, Editor: Labeled('Tarjeta de bestiario'), props: [s('title'), s('to'), e('image')]},
   {name: 'Infobox', kind: 'flow', hasChildren: false, Editor: Labeled('Ficha adicional'), props: [s('title'), s('caption'), e('image'), e('images'), e('rows')]},
-  {name: 'BookRoll', kind: 'flow', hasChildren: false, Editor: Labeled('Carrete de libros'), props: []},
-  {name: 'LibrosHub', kind: 'flow', hasChildren: false, Editor: Labeled('Orden de lectura'), props: []},
-  {name: 'BookManuscriptStats', kind: 'flow', hasChildren: false, Editor: Labeled('Estadísticas del manuscrito'), props: []},
-  {name: 'BookDocHeader', kind: 'flow', hasChildren: false, Editor: Labeled('Cabecera de libro'), props: []},
+  {name: 'BookRoll', kind: 'flow', hasChildren: false, Editor: BookRollEditor, props: [e('items'), s('ariaLabel')]},
+  {name: 'LibrosHub', kind: 'flow', hasChildren: false, Editor: LibrosHubEditor, props: []},
+  {name: 'BookManuscriptStats', kind: 'flow', hasChildren: false, Editor: BookManuscriptStatsEditor, props: []},
+  {name: 'BookDocHeader', kind: 'flow', hasChildren: false, Editor: BookDocHeaderEditor, props: []},
   {name: 'Link', kind: 'text', hasChildren: true, Editor: GenericJsxEditor, props: [s('to')]},
   // Salto de línea forzado: el editor visual no conserva "dos espacios + Intro", así que se usa <br />.
   {name: 'br', kind: 'text', hasChildren: false, props: [], Editor: LineBreakMarker},
@@ -67,16 +78,26 @@ export const JSX_DESCRIPTORS: JsxComponentDescriptor[] = [
   {name: '*', kind: 'flow', hasChildren: true, Editor: Labeled('Elemento JSX'), props: []},
 ];
 
-/** Plantillas del menú «Insertar componente». */
-export const INSERTABLE: {label: string; name: string; props: Record<string, string | {type: 'expression'; value: string}>}[] = [
-  {label: 'Figura flotante (imagen)', name: 'WikiFloatFigure', props: {image: 'https://', alt: '', caption: '', align: 'right', size: 'md'}},
-  {label: 'Vídeo de YouTube', name: 'YouTubeEmbed', props: {url: 'https://www.youtube.com/watch?v=', title: ''}},
-  {label: 'Buscador de fichas (carpeta)', name: 'CardsFromFolder', props: {folder: 'personajes', pluginId: 'cronicas'}},
-  {label: 'Miembros de familia', name: 'FamilyMemberGrid', props: {pluginId: 'cronicas', members: {type: 'expression', value: "['personajes/Nombre']"}}},
-  {label: 'Artículo destacado', name: 'FeaturedArticle', props: {docId: 'personajes/Nombre', pluginId: 'cronicas'}},
-  {label: 'Artículos recientes', name: 'RecentArticles', props: {pluginId: 'cronicas', limit: '3'}},
-  {label: 'Carrusel de tarjetas', name: 'CardTicker', props: {cards: {type: 'expression', value: "[{ icon: '📖', title: 'Título', text: 'Texto', to: '/ruta' }]"}}},
-  {label: 'Carrete de libros', name: 'BookRoll', props: {}},
-  {label: 'Orden de lectura (libros)', name: 'LibrosHub', props: {}},
-  {label: 'Marcador de la ficha', name: 'FichaInfobox', props: {}},
-];
+type InsertProps = Record<string, string | {type: 'expression'; value: string}>;
+
+/**
+ * Plantillas del menú «Insertar componente». `pluginId` es el del universo del artículo
+ * que se edita (antes estaba fijo en 'cronicas' y apuntaba a Crónicas desde cualquier universo).
+ */
+export function insertableFor(
+  pluginId: string,
+  firstCategory: string,
+): {label: string; description: string; name: string; props: InsertProps}[] {
+  return [
+    {label: 'Artículo destacado', description: 'Portada, título e inicio de un artículo, con enlace.', name: 'FeaturedArticle', props: {pluginId}},
+    {label: 'Miembros de familia', description: 'Cuadrícula con foto y nombre de varios personajes.', name: 'FamilyMemberGrid', props: {pluginId, members: {type: 'expression', value: '[]'}}},
+    {label: 'Buscador de fichas', description: 'Tarjetas de una categoría, con buscador y filtros.', name: 'CardsFromFolder', props: {folder: firstCategory, pluginId}},
+    {label: 'Artículos recientes', description: 'Los últimos artículos actualizados del universo.', name: 'RecentArticles', props: {pluginId, limit: {type: 'expression', value: '4'}}},
+    {label: 'Carrete de libros', description: 'Portadas de los libros publicados del universo.', name: 'BookRoll', props: {}},
+    {label: 'Orden de lectura', description: 'Libros del universo en orden, publicados y próximos.', name: 'LibrosHub', props: {}},
+    {label: 'Figura flotante (imagen)', description: 'Imagen con pie de foto, a un lado del texto.', name: 'WikiFloatFigure', props: {image: 'https://', alt: '', caption: '', align: 'right', size: 'md'}},
+    {label: 'Vídeo de YouTube', description: 'Vídeo incrustado.', name: 'YouTubeEmbed', props: {url: 'https://www.youtube.com/watch?v=', title: ''}},
+    {label: 'Carrusel de tarjetas', description: 'Tarjetas con icono, título y texto que se desplazan solas.', name: 'CardTicker', props: {cards: {type: 'expression', value: "[{icon: '📖', title: 'Título', text: '', to: ''}]"}}},
+    {label: 'Marcador de la ficha', description: 'Dónde va la ficha (Infobox) dentro del texto.', name: 'FichaInfobox', props: {}},
+  ];
+}

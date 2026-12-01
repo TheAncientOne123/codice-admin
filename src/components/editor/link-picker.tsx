@@ -5,25 +5,48 @@ import type {LinkTarget} from '@/lib/data/content-context';
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}+/gu, '');
 
-/** Buscador de artículos para insertar enlaces internos. */
+const MAX_RESULTS = 60;
+
+/**
+ * Buscador de artículos para insertar enlaces internos.
+ * Orden: coincidencia al inicio del título → al inicio de una palabra → en cualquier parte;
+ * dentro de cada grupo, primero las páginas principales (`featured`, p. ej. las raíz del universo).
+ */
 export function LinkPicker({
   targets,
   onPick,
   onClose,
+  featured = [],
 }: {
   targets: LinkTarget[];
   onPick: (t: LinkTarget) => void;
   onClose: () => void;
+  /** Ids que se muestran arriba (y primero en empates): páginas principales del universo. */
+  featured?: string[];
 }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
 
+  const featuredSet = useMemo(() => new Set(featured), [featured]);
   const results = useMemo(() => {
-    const nq = norm(q);
-    return targets.filter((t) => !nq || norm(t.title).includes(nq) || norm(t.category).includes(nq)).slice(0, 30);
-  }, [q, targets]);
+    const nq = norm(q.trim());
+    const rank = (t: LinkTarget) => {
+      if (!nq) return 0;
+      const title = norm(t.title);
+      if (title.startsWith(nq)) return 0;
+      if (title.split(/[\s\-/'’]+/).some((w) => w.startsWith(nq))) return 1;
+      if (title.includes(nq) || norm(t.category).includes(nq)) return 2;
+      return -1;
+    };
+    return targets
+      .map((t, i) => ({t, i, r: rank(t), f: featuredSet.has(t.id) ? 0 : 1}))
+      .filter((x) => x.r >= 0)
+      .sort((a, b) => a.r - b.r || a.f - b.f || a.i - b.i)
+      .slice(0, MAX_RESULTS)
+      .map((x) => x.t);
+  }, [q, targets, featuredSet]);
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-start bg-black/40 px-4 pt-[12vh]" onMouseDown={onClose}>
@@ -64,7 +87,7 @@ export function LinkPicker({
                 {t.status !== 'publicado' ? <span className="ml-2 text-xs text-warn">({t.status})</span> : null}
               </span>
               <span className="shrink-0 text-xs text-muted">
-                {t.universe} · {t.category || 'raíz'}
+                {t.universe} · {t.category || <strong className="font-semibold text-accent">página principal</strong>}
               </span>
             </li>
           ))}
